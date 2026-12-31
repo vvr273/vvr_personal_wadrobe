@@ -155,14 +155,71 @@ function Settings({ count, installPrompt, onExport, onImport, onClear }: any) { 
 function Empty({ icon, title, text, action }: any) { return <div className="empty-state"><div className="empty-icon">{icon}</div><h3>{title}</h3><p>{text}</p>{action}</div>; }
 
 function ModalFrame({ title, subtitle, children, onClose, wide = false }: any) { return <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}><div className={`modal ${wide ? 'wide' : ''}`}><div className="modal-head"><div><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div><button className="icon-button" onClick={onClose} aria-label="Close"><X size={19}/></button></div>{children}</div></div>; }
+function matchingCategory(category?: string, title?: string) {
+  const value = `${category || ''} ${title || ''}`.toLowerCase();
+  if (value.includes('polo')) return 'Polo';
+  if (/t[ -]?shirt|tee/.test(value)) return 'T-shirt';
+  if (value.includes('shirt')) return 'Shirt';
+  if (value.includes('jean')) return 'Jeans';
+  if (value.includes('chino')) return 'Chinos';
+  if (value.includes('trouser') || value.includes('pant')) return 'Trousers';
+  if (value.includes('short')) return 'Shorts';
+  if (value.includes('shoe') || value.includes('sneaker') || value.includes('loafer')) return 'Shoes';
+  if (value.includes('jacket') || value.includes('coat') || value.includes('outerwear')) return 'Jacket';
+  if (value.includes('sweatshirt') || value.includes('hoodie')) return 'Sweatshirt';
+  return categories.find(item => item.toLowerCase() === (category || '').toLowerCase());
+}
+function currencySymbol(value?: string) {
+  const code = value?.toUpperCase();
+  return code === 'INR' ? '₹' : code === 'USD' ? '$' : code === 'EUR' ? '€' : code === 'GBP' ? '£' : undefined;
+}
 function ItemModal({ item, initialKind, onClose, onSave }: any) {
   const [form, setForm] = useState<any>(() => item || { kind: initialKind, status: initialKind === 'wardrobe' ? undefined : 'Interested', currency: '₹', category: 'T-shirt', createdAt: new Date().toISOString() });
+  const [fetching, setFetching] = useState(false);
+  const [fetchMessage, setFetchMessage] = useState('');
   const update = (key: string, val: any) => setForm((f: any) => ({ ...f, [key]: val }));
   const photoUpload = async (file?: File) => { if (!file) return; if (file.size > 6 * 1024 * 1024) { alert('Please choose an image under 6 MB.'); return; } const data = await new Promise<string>((resolve,reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(); reader.readAsDataURL(file); }); update('photo', data); };
+  const fetchDetails = async () => {
+    if (!navigator.onLine) { setFetchMessage('Internet is required to load product details and images.'); return; }
+    if (!form.link) { setFetchMessage('Paste a product link first.'); return; }
+    setFetching(true); setFetchMessage('Checking for product details…');
+    try {
+      const response = await fetch('/api/product-preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: form.link }), signal: AbortSignal.timeout(60000) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Could not read this store.');
+      const product = result.product || {};
+      setForm((current: any) => ({ ...current, name: product.title || current.name, brand: product.brand || current.brand,
+        category: matchingCategory(product.category, product.title) || current.category, colour: product.colour || current.colour,
+        material: product.material || current.material, price: product.price || current.price,
+        currency: currencySymbol(product.currency) || current.currency, size: product.size || current.size,
+        availability: product.availability || current.availability, rating: product.rating || current.rating,
+        returnPolicy: product.returnPolicy || current.returnPolicy, description: product.description || current.description,
+        photo: product.imageDataUrl || current.photo }));
+      const filled = [product.title, product.brand, product.category, product.colour, product.price, product.imageDataUrl].filter(Boolean).length;
+      const imageMessage = product.imageDataUrl ? '' : product.imageUrl ? ' Image could not be saved; upload it manually.' : !form.photo ? ' No image was found; upload one if you want it available offline.' : '';
+      setFetchMessage(`${result.warning ? `${result.warning} ` : `Found ${filled} details. `}Review the fields before saving.${imageMessage}`);
+    } catch (error) { setFetchMessage(error instanceof Error ? error.message : 'Could not read this store. Add details manually.'); }
+    finally { setFetching(false); }
+  };
   const kind = form.kind || initialKind;
-  return <ModalFrame title={item ? 'Edit piece' : kind === 'wardrobe' ? 'Add owned piece' : 'Add to wishlist'} subtitle="Your details are saved only on this device." onClose={onClose} wide><form className="form-body" onSubmit={e => { e.preventDefault(); onSave({ ...form, id: form.id || uid(), kind, updatedAt: new Date().toISOString() }); }}><div className="form-grid"><label className="form-field span-two"><span>Piece name</span><input required value={form.name || ''} placeholder="e.g. Everyday Oxford shirt" onChange={e => update('name', e.target.value)}/></label><label className="form-field"><span>Category</span><select value={form.category || 'T-shirt'} onChange={e => update('category', e.target.value)}>{categories.map(x => <option key={x}>{x}</option>)}</select></label><label className="form-field"><span>Brand</span><input value={form.brand || ''} placeholder="Optional" onChange={e => update('brand', e.target.value)}/></label><label className="form-field"><span>Colour</span><input value={form.colour || ''} placeholder="e.g. Navy" onChange={e => update('colour', e.target.value)}/></label><label className="form-field"><span>{kind === 'wardrobe' ? 'Size bought' : 'Size considering'}</span><input value={kind === 'wardrobe' ? form.sizeBought || '' : form.size || ''} placeholder="Optional" onChange={e => update(kind === 'wardrobe' ? 'sizeBought' : 'size', e.target.value)}/></label>{kind === 'wishlist' && <><label className="form-field"><span>Price</span><div className="price-field"><select value={form.currency || '₹'} onChange={e => update('currency',e.target.value)}>{currencies.map(c => <option key={c}>{c}</option>)}</select><input type="number" min="0" step="0.01" value={form.price || ''} placeholder="0.00" onChange={e => update('price',e.target.value)}/></div></label><label className="form-field"><span>Status</span><select value={form.status || 'Interested'} onChange={e => update('status',e.target.value)}>{statuses.map(s => <option key={s}>{s}</option>)}</select></label><label className="form-field span-two"><span>Product link <small>· optional</small></span><input type="url" value={form.link || ''} placeholder="https://" onChange={e => update('link',e.target.value)}/></label></>}{kind === 'wardrobe' && <><label className="form-field"><span>Purchase date</span><input type="date" value={form.purchaseDate || new Date().toISOString().slice(0,10)} onChange={e => update('purchaseDate',e.target.value)}/></label><label className="form-field"><span>Care notes</span><input value={form.care || ''} placeholder="Optional" onChange={e => update('care',e.target.value)}/></label></>}
-      {kind === 'wishlist' && <><label className="form-field"><span>Fit</span><input value={form.fit || ''} placeholder="Regular, relaxed…" onChange={e => update('fit',e.target.value)}/></label><label className="form-field"><span>Material</span><input value={form.material || ''} placeholder="Optional" onChange={e => update('material',e.target.value)}/></label><label className="form-field"><span>Rating</span><input value={form.rating || ''} placeholder="Optional" onChange={e => update('rating',e.target.value)}/></label><label className="form-field"><span>Return policy</span><input value={form.returnPolicy || ''} placeholder="Optional" onChange={e => update('returnPolicy',e.target.value)}/></label></>}
-      <div className="form-field span-two"><span>Photo <small>· stored locally for offline viewing</small></span><div className="upload-row">{form.photo ? <img className="upload-preview" src={form.photo} alt="Selected piece"/> : <span className="upload-placeholder"><Upload size={18}/></span>}<label className="button outline small">{form.photo ? 'Change photo' : 'Upload photo'}<input type="file" accept="image/*" hidden onChange={e => photoUpload(e.target.files?.[0])}/></label>{form.photo && <button className="text-button danger-text" type="button" onClick={() => update('photo','')}>Remove photo</button>}<small>Image file up to 6 MB</small></div></div><label className="form-field span-two"><span>Notes</span><textarea rows={3} value={form.notes || ''} placeholder="Why you like it, what it could go with, or a fit concern…" onChange={e => update('notes',e.target.value)}/></label></div><div className="form-foot"><button className="button outline" type="button" onClick={onClose}>Cancel</button><button className="button primary" type="submit"><Check size={16}/> Save piece</button></div></form></ModalFrame>;
+  return <ModalFrame title={item ? 'Edit piece' : kind === 'wardrobe' ? 'Add owned piece' : 'Add to wishlist'} subtitle="Your details are saved only on this device." onClose={onClose} wide>
+    <form className="form-body" onSubmit={e => { e.preventDefault(); onSave({ ...form, id: form.id || uid(), kind, updatedAt: new Date().toISOString() }); }}>
+      <div className="form-grid">
+        {kind === 'wishlist' && <label className="form-field span-two"><span>Product link</span><div className="fetch-row"><input type="url" value={form.link || ''} placeholder="Paste a link from a clothing store" onChange={e => { update('link',e.target.value); setFetchMessage(''); }}/><button className="button secondary" type="button" disabled={fetching} onClick={fetchDetails}>{fetching ? 'Trying…' : 'Try to fill details'}</button></div><small className="fetch-note">We’ll fill what the store exposes. Review the fields before saving.</small>{fetchMessage && <small className="fetch-message">{fetchMessage}</small>}</label>}
+        <label className="form-field span-two"><span>Piece name</span><input required value={form.name || ''} placeholder="e.g. Everyday Oxford shirt" onChange={e => update('name',e.target.value)}/></label>
+        <label className="form-field"><span>Category</span><select value={form.category || 'T-shirt'} onChange={e => update('category',e.target.value)}>{categories.map(x => <option key={x}>{x}</option>)}</select></label>
+        <label className="form-field"><span>Brand</span><input value={form.brand || ''} placeholder="Optional" onChange={e => update('brand',e.target.value)}/></label>
+        <label className="form-field"><span>Colour</span><input value={form.colour || ''} placeholder="e.g. Navy" onChange={e => update('colour',e.target.value)}/></label>
+        <label className="form-field"><span>{kind === 'wardrobe' ? 'Size bought' : 'Size considering'}</span><input value={kind === 'wardrobe' ? form.sizeBought || '' : form.size || ''} placeholder="Optional" onChange={e => update(kind === 'wardrobe' ? 'sizeBought' : 'size',e.target.value)}/></label>
+        {kind === 'wishlist' && <><label className="form-field"><span>Price</span><div className="price-field"><select value={form.currency || '₹'} onChange={e => update('currency',e.target.value)}>{currencies.map(c => <option key={c}>{c}</option>)}</select><input type="number" min="0" step="0.01" value={form.price || ''} placeholder="0.00" onChange={e => update('price',e.target.value)}/></div></label><label className="form-field"><span>Status</span><select value={form.status || 'Interested'} onChange={e => update('status',e.target.value)}>{statuses.map(s => <option key={s}>{s}</option>)}</select></label><label className="form-field"><span>Fit</span><input value={form.fit || ''} placeholder="Regular, relaxed…" onChange={e => update('fit',e.target.value)}/></label><label className="form-field"><span>Material</span><input value={form.material || ''} placeholder="Optional" onChange={e => update('material',e.target.value)}/></label><label className="form-field"><span>Rating</span><input value={form.rating || ''} placeholder="Optional" onChange={e => update('rating',e.target.value)}/></label><label className="form-field"><span>Availability</span><input value={form.availability || ''} placeholder="Optional" onChange={e => update('availability',e.target.value)}/></label><label className="form-field span-two"><span>Return policy</span><input value={form.returnPolicy || ''} placeholder="Optional" onChange={e => update('returnPolicy',e.target.value)}/></label></>}
+        {kind === 'wardrobe' && <><label className="form-field"><span>Purchase date</span><input type="date" value={form.purchaseDate || new Date().toISOString().slice(0,10)} onChange={e => update('purchaseDate',e.target.value)}/></label><label className="form-field"><span>Care notes</span><input value={form.care || ''} placeholder="Optional" onChange={e => update('care',e.target.value)}/></label></>}
+        <div className="form-field span-two"><span>Photo <small>· stored locally for offline viewing</small></span><div className="upload-row">{form.photo ? <img className="upload-preview" src={form.photo} alt="Selected piece"/> : <span className="upload-placeholder"><Upload size={18}/></span>}<label className="button outline small">{form.photo ? 'Change photo' : 'Upload photo'}<input type="file" accept="image/*" hidden onChange={e => photoUpload(e.target.files?.[0])}/></label>{form.photo && <button className="text-button danger-text" type="button" onClick={() => update('photo','')}>Remove photo</button>}<small>Image file up to 6 MB</small></div></div>
+        <label className="form-field span-two"><span>Product description</span><textarea rows={3} value={form.description || ''} placeholder="Optional details from the store" onChange={e => update('description',e.target.value)}/></label>
+        <label className="form-field span-two"><span>Notes</span><textarea rows={3} value={form.notes || ''} placeholder="Why you like it, what to wear it with, or a fit concern…" onChange={e => update('notes',e.target.value)}/></label>
+      </div>
+      <div className="form-foot"><button className="button outline" type="button" onClick={onClose}>Cancel</button><button className="button primary" type="submit"><Check size={16}/> Save piece</button></div>
+    </form>
+  </ModalFrame>;
 }
 function OutfitModal({ outfit, available, onClose, onSave }: any) {
   const [form, setForm] = useState<any>(() => outfit || { name: '', occasion: 'Everyday', notes: '', itemIds: [] });

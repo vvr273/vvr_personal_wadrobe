@@ -1,4 +1,4 @@
-const CACHE = 'vvr-shell-v1';
+const CACHE = 'vvr-shell-v2';
 const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/wardrobe-mark.svg', '/icon-192.png', '/icon-512.png'];
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
@@ -21,9 +21,21 @@ self.addEventListener('activate', event => {
 });
 self.addEventListener('fetch', event => {
   const request = event.request;
-  if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return;
+  const url = new URL(request.url);
+  if (request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
+    // Fetch fresh HTML on launch so installed apps can receive new releases.
+    // Hashed script/style files remain cached for offline use.
+    if (request.mode === 'navigate') {
+      try {
+        const response = await fetch(request);
+        if (response.ok) await cache.put('/index.html', response.clone());
+        return response;
+      } catch {
+        return (await cache.match('/index.html')) || Response.error();
+      }
+    }
     const cached = await cache.match(request, { ignoreSearch: true });
     if (cached) return cached;
     try {

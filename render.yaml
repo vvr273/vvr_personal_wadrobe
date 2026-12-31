@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: vvr-product-renderer
+    runtime: docker
+    dockerfilePath: ./Dockerfile.renderer
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: PLAYWRIGHT_RENDER_TOKEN
+        generateValue: true

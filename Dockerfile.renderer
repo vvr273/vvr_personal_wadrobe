@@ -1,0 +1,11 @@
+FROM node:24.22.3-bookworm-slim
+WORKDIR /app
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev && npx playwright install --with-deps chromium --only-shell && chmod -R a+rX /ms-playwright
+COPY server ./server
+USER node
+ENV PORT=3001
+ENV HOST=0.0.0.0
+EXPOSE 3001
+CMD ["node", "server/renderer-service.ts"]
