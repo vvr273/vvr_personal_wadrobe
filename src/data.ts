@@ -1,4 +1,4 @@
-export type Kind = 'measurement' | 'wishlist' | 'outfit' | 'wardrobe' | 'lesson' | 'topic';
+export type Kind = 'measurement' | 'wishlist' | 'outfit' | 'wardrobe' | 'lesson' | 'topic' | 'expense' | 'expense-preferences';
 export type RecordData = { id: string; kind: Kind; [key: string]: any };
 
 export const lessons = [

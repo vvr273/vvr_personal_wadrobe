@@ -1,6 +1,24 @@
 # vvr personal app
 
-A private, device-local clothing companion PWA for Chrome on Android and desktop.
+A private, device-local PWA with two modules: **vvr Wardrobe** and **vvr Expense Tracker**, for Chrome on Android and desktop.
+
+## Expense Tracker
+
+Choose Expense Tracker from the app home. Add positive INR expenses with date/time, Kotak or Savings account, optional paid-for, and category. More details starts collapsed and contains paid-for, payment app, paid-to, place, and notes. The last saved account and payment app are remembered. Overview and Transactions share month/custom date and account filters; category rows open matching transactions. Transactions combine search/category/payment-method filters with date/account filters and group entries by date. Every expense can be viewed, edited, or deleted with confirmation.
+
+Overview includes daily average, a comparison with the same elapsed days last month, and factual spending insights. Average uses every elapsed calendar day in the selected period (including zero-spend days), excludes future days, and exposes the calculation. Comparison uses equally long day 1–N windows, capped to the shorter previous month, and clearly reports missing records. Total recorded spending and charts still cover the complete selected range.
+
+Money is stored as integer paise in distinct expense records in the existing IndexedDB database. Charts and all expense operations work offline after the first successful PWA cache installation. No bank/payment access, login, automatic sample data, or cloud synchronization is added. Data remains per browser/device.
+
+Backup controls are available from the module chooser, Expense Tracker header, and Wardrobe settings. JSON backups include both modules and preferences. Import validates records and merges by ID: matching IDs are updated; unrelated records are retained. Older Wardrobe-only backups cannot erase current expenses. Keep exported backups outside the browser to protect against cleared device storage.
+
+The Soft Modern implementation follows the written lavender/violet, rounded-card, mobile-first specification. The referenced `docs/prototypes/expense-three-prototypes.html` was absent from this checkout; exact visual comparison is pending that source file.
+
+## Verification
+
+Run `npm run typecheck`, `npm run build`, and `npm test` for TypeScript/build checks and monetary, date, backup, and IndexedDB tests. `fake-indexeddb` is a development-only test dependency.
+
+`npm run test:browser` builds and serves an isolated production previews on ports 4178 and 4179, then exercises 360/390/430px mobile and desktop layouts, input validation, editing/persistence, combined filters, service-worker offline launch/CRUD, full backup round trip, legacy import, storage failure recovery, and existing Wardrobe data. Review checks also cover average/comparison calculations, chart-value alternatives, 44px targets, long descriptions/large amounts, focus, and Save reachability in a reduced-height viewport. Install Playwright's browser with `npm run renderer:install` first. On hosts where the bundled browser's sandbox cannot start, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to an installed sandbox-compatible Chrome executable. The test uses a temporary browser profile and does not access personal browser records. Screenshots are written to `/tmp/vvr-expenses-mobile.png` and `/tmp/vvr-expenses-desktop.png`, plus `/tmp/vvr-expenses-review-{360,390,430}.png`. Physical Android keyboard and install behavior still requires a device check.
 
 ## Run locally
 

@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Activity, ArrowDownToLine, ArrowRight, Check, ChevronDown, CircleHelp, CloudOff, Download, ExternalLink, Filter, Heart, Plus, Search, Shirt, Sparkles, Trash2, Upload, X } from 'lucide-react';
 import { lessons, navItems, uid, type Kind, type RecordData } from './data';
-import { allRecords, deleteRecord, replaceAll, saveRecord } from './storage';
+import { allRecords, announceDataChange, deleteRecord, mergeRecords, replaceAll, saveRecord } from './storage';
+import { downloadBackup, parseBackup } from './backup';
 
 type Page = 'home' | 'guidance' | 'wishlist' | 'outfits' | 'wardrobe' | 'measurements' | 'compare' | 'settings';
 const statuses = ['Interested', 'Comparing', 'Shortlisted', 'Bought', 'Rejected', 'Returned'];
 const categories = ['T-shirt', 'Polo', 'Shirt', 'Jeans', 'Chinos', 'Trousers', 'Sweatshirt', 'Jacket', 'Shoes', 'Shorts', 'Other'];
 const currencies = ['₹', '$', '€', '£'];
 
-export default function App() {
+export default function App({ onHome }: { onHome?: () => void }) {
   const [records, setRecords] = useState<RecordData[]>([]);
+  const [storageError, setStorageError] = useState('');
   const [page, setPage] = useState<Page>('home');
   const [modal, setModal] = useState<'item' | 'outfit' | 'lesson' | 'topic' | null>(null);
   const [editing, setEditing] = useState<RecordData | null>(null);
@@ -28,8 +30,12 @@ export default function App() {
   const [lessonId, setLessonId] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const refresh = async () => setRecords(await allRecords());
-  useEffect(() => { refresh().catch(() => flash('Local storage could not be opened.')); }, []);
+  const refresh = async () => { setRecords(await allRecords()); setStorageError(''); };
+  useEffect(() => {
+    const reload = () => { refresh().catch(() => setStorageError('Could not read local data. Please try again.')); };
+    reload(); window.addEventListener('vvr-data-changed', reload);
+    return () => window.removeEventListener('vvr-data-changed', reload);
+  }, []);
   useEffect(() => {
     const on = () => setOnline(navigator.onLine);
     const prompt = (event: Event) => { event.preventDefault(); setInstallPrompt(event); };
@@ -60,18 +66,17 @@ export default function App() {
   const go = (id: string) => { setPage(id as Page); setSearch(''); setSelected([]); };
   const currentTitle = page === 'measurements' ? 'Measurements' : page === 'settings' ? 'Your data' : page === 'compare' ? 'Compare items' : navItems.find(x => x.id === page)?.label || 'Home';
 
-  const exportData = () => {
-    const blob = new Blob([JSON.stringify({ app: 'vvr-personal-app', exportedAt: new Date().toISOString(), records }, null, 2)], { type: 'application/json' });
-    const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = `vvr-wardrobe-${new Date().toISOString().slice(0, 10)}.json`; link.click(); URL.revokeObjectURL(link.href); flash('Backup downloaded');
+  const exportData = async () => {
+    try { downloadBackup(await allRecords()); flash('Backup downloaded'); }
+    catch { setStorageError('Could not export local data. Please try again.'); }
   };
   const importData = async (file?: File) => {
     if (!file) return;
     try {
-      const parsed = JSON.parse(await file.text());
-      if (!Array.isArray(parsed.records) || parsed.records.some((r: any) => !r.id || !r.kind)) throw new Error('invalid');
-      if (!confirm(`Restore ${parsed.records.length} records? This replaces the data currently on this device.`)) return;
-      await replaceAll(parsed.records); await refresh(); flash('Backup restored');
-    } catch { flash('That backup file could not be read'); }
+      const records = parseBackup(JSON.parse(await file.text()));
+      if (!confirm(`Import ${records.length} records? Matching IDs will be updated; all other Wardrobe and Expense Tracker records will be kept.`)) return;
+      await mergeRecords(records); await refresh(); announceDataChange(); flash('Backup imported');
+    } catch (error) { setStorageError(error instanceof Error ? error.message : 'Could not import the backup.'); }
   };
   const moveToWardrobe = async (item: RecordData) => {
     await saveRecord({ ...item, id: `wardrobe-${item.id}`, kind: 'wardrobe', sizeBought: item.size || '', purchaseDate: new Date().toISOString().slice(0, 10), care: '' });
@@ -89,8 +94,8 @@ export default function App() {
       <div className="privacy-note"><span className="privacy-dot"/><span><b>Private by design</b><small>Your data stays on this device</small></span></div>
     </aside>
     <main className="main-area">
-      <header className="topbar"><div className="mobile-brand"><span className="brand-mark">v</span> vvr personal</div><div className="crumb">Your space <span>/</span> <b>{currentTitle}</b></div><div className={`connection ${online ? 'connected' : 'offline'}`}>{online ? <><span className="status-dot"/> Saved on this device</> : <><CloudOff size={15}/> Offline · data is available</>}</div><button className="icon-button help-button" aria-label="Your data" onClick={() => go('settings')}><CircleHelp size={19}/></button></header>
-      <div className="content-wrap">
+      <header className="topbar">{onHome && <button className="text-button module-return" onClick={onHome}>← Apps</button>}<div className="mobile-brand"><span className="brand-mark">v</span> vvr personal</div><div className="crumb">Your space <span>/</span> <b>{currentTitle}</b></div><div className={`connection ${online ? 'connected' : 'offline'}`}>{online ? <><span className="status-dot"/> Saved on this device</> : <><CloudOff size={15}/> Offline · data is available</>}</div><button className="icon-button help-button" aria-label="Your data" onClick={() => go('settings')}><CircleHelp size={19}/></button></header>
+      <div className="content-wrap">{storageError && <div className="personal-storage-error" role="alert">{storageError}<button onClick={() => { refresh().catch(() => setStorageError('Could not read local data. Please try again.')); }}>Retry</button></div>}
         {page === 'home' && <Home records={all} wishlist={wishlist} wardrobe={wardrobe} progress={progress} measurements={measurements} onGo={go} onAdd={() => startItem()} onLesson={(id: string) => { setLessonId(id); setModal('lesson'); }}/ >}
         {page === 'guidance' && <Guidance records={progress} topics={all.filter(x => x.kind === 'topic')} onLesson={(id: string) => { setLessonId(id); setModal('lesson'); }} onAddTopic={() => { setEditing(null); setModal('topic'); }} onEditTopic={(topic: RecordData) => { setEditing(topic); setModal('topic'); }} />}
         {page === 'measurements' && <Measurements value={measurements} onSave={async (r: RecordData) => write(r, 'Measurements saved locally')} onGuide={() => { setLessonId('measure'); setModal('lesson'); }} />}
@@ -98,7 +103,7 @@ export default function App() {
         {page === 'wardrobe' && <Wardrobe items={wardrobe} onAdd={() => { setEditing({ kind: 'wardrobe' } as RecordData); setModal('item'); }} onEdit={startItem} onDelete={remove} />}
         {page === 'outfits' && <Outfits outfits={outfits} available={[...wardrobe, ...wishlist]} onAdd={() => startOutfit()} onEdit={startOutfit} onDelete={remove}/ >}
         {page === 'compare' && <Compare items={wishlist.filter(x => selected.includes(x.id))} onBack={() => go('wishlist')} onDecision={async (item: RecordData, decision: string) => write({ ...item, decision }, 'Comparison decision saved')}/ >}
-        {page === 'settings' && <Settings count={records.length} installPrompt={installPrompt} onExport={exportData} onImport={importData} onClear={async () => { if(confirm('Delete all data saved on this device? This cannot be undone.')) { await replaceAll([]); await refresh(); flash('All local data deleted'); } }} />}
+        {page === 'settings' && <Settings count={records.length} installPrompt={installPrompt} onExport={exportData} onImport={importData} onClear={async () => { if(confirm('Delete all Wardrobe and Expense Tracker data on this device? This cannot be undone.')) { await replaceAll([]); await refresh(); flash('All local data deleted'); } }} />}
       </div>
       <footer className="footer"><span>Made for your everyday wardrobe</span><span><span className="footer-dot"/> Offline ready</span></footer>
     </main>
@@ -151,7 +156,7 @@ function Wardrobe({ items, onAdd, onEdit, onDelete }: any) {
 function WardrobeCard({ item, onEdit, onDelete }: any) { return <article className="product-card"><div className="product-photo">{item.photo ? <img src={item.photo} alt={item.name}/> : <div className="photo-placeholder"><Shirt size={35}/><span>OWNED PIECE</span></div>}</div><div className="product-details"><div className="product-overline">{item.category || 'Clothing'}{item.colour ? ` · ${item.colour}` : ''}</div><h3>{item.name}</h3><div className="product-meta"><span>{item.sizeBought ? `Size ${item.sizeBought}` : 'Size not added'}</span></div><div className="wardrobe-date">{item.purchaseDate ? `Added ${new Date(item.purchaseDate).toLocaleDateString()}` : 'In your wardrobe'}</div>{item.care && <p className="care-note">Care: {item.care}</p>}<div className="card-actions"><button className="text-button" onClick={onEdit}>Edit details</button><button className="icon-button tiny danger" onClick={onDelete} aria-label="Delete"><Trash2 size={15}/></button></div></div></article>; }
 function Outfits({ outfits, available, onAdd, onEdit, onDelete }: any) { return <section><PageHeading eyebrow="GET DRESSED WITH WHAT YOU HAVE" title="Outfit builder" description="Put together simple combinations for the days and places that matter." action={<button className="button primary" onClick={onAdd}><Plus size={17}/> Create outfit</button>}/>{outfits.length ? <div className="outfit-list">{outfits.map((x: any) => <article className="outfit-card" key={x.id}><div className="outfit-thumbs">{(x.itemIds || []).slice(0,3).map((id: string) => { const item = available.find((i: any) => i.id === id); return item?.photo ? <img src={item.photo} key={id} alt=""/> : <span key={id}><Shirt size={19}/></span>; })}</div><div className="outfit-copy"><div className="eyebrow">{x.occasion || 'EVERYDAY'}</div><h3>{x.name}</h3><p>{x.notes || `${(x.itemIds || []).length} pieces put together`}</p></div><button className="button outline small" onClick={() => onEdit(x)}>Edit outfit</button><button className="icon-button danger" onClick={() => onDelete(x)} aria-label="Delete outfit"><Trash2 size={16}/></button></article>)}</div> : <Empty icon={<Sparkles/>} title="Make getting dressed easier" text={available.length ? 'Choose a top, bottom, and shoes from the pieces you’ve saved.' : 'Add a few wishlist or wardrobe pieces first, then bring them together here.'} action={<button className="button primary" onClick={onAdd}><Plus size={16}/> Create an outfit</button>}/>}</section>; }
 function Compare({ items, onBack, onDecision }: any) { return <section><button className="back-link" onClick={onBack}>← Back to wishlist</button><PageHeading eyebrow="TAKE YOUR TIME" title="A closer look" description="Compare the details you saved, then choose what feels right."/><div className="compare-grid" style={{ gridTemplateColumns: `repeat(${Math.max(1,items.length)}, minmax(220px, 1fr))` }}>{items.map((item: any) => <article className="compare-item" key={item.id}>{item.photo ? <img src={item.photo} alt={item.name}/> : <div className="compare-placeholder"><Shirt/></div>}<div className="eyebrow">{item.brand || item.category}</div><h3>{item.name}</h3>{[['Price',item.price ? `${item.currency || '₹'}${item.price}` : '—'],['Colour',item.colour || '—'],['Category',item.category || '—'],['Fit / material',item.fit || item.material || 'Not added'],['Rating',item.rating || 'Not added'],['Returns',item.returnPolicy || 'Not added']].map(([a,b]) => <div className="compare-row" key={a}><span>{a}</span><b>{b}</b></div>)}<div className="compare-notes"><b>Your notes</b><p>{item.notes || 'No notes saved.'}</p></div><label className="measure-field"><span>Your decision</span><select className="text-input" value={item.decision || ''} onChange={e => onDecision(item, e.target.value)}><option value="">Choose one</option>{['Best for office','Best value','Best-looking','Best for travel','Do not buy'].map(x => <option key={x}>{x}</option>)}</select></label></article>)}</div>{items.length < 2 && <Empty icon={<Heart/>} title="Choose at least two pieces" text="Select items from your wishlist to compare them here." action={<button className="button outline" onClick={onBack}>Go to wishlist</button>}/>}</section>; }
-function Settings({ count, installPrompt, onExport, onImport, onClear }: any) { return <section><PageHeading eyebrow="YOUR DEVICE, YOUR CHOICE" title="Your data" description="Your information is stored in this browser on this device. You can save a backup whenever you like."/><div className="settings-grid"><div className="settings-card"><div className="settings-icon"><Download size={20}/></div><h2>Keep a backup</h2><p>Export your saved pieces, measurements, lessons, and outfits as a private file.</p><button className="button primary" onClick={onExport}><ArrowDownToLine size={16}/> Export backup</button></div><div className="settings-card"><div className="settings-icon"><Upload size={20}/></div><h2>Restore a backup</h2><p>Restore a backup on this device. It replaces the data currently stored here.</p><label className="button outline file-button"><Upload size={16}/> Choose backup<input type="file" accept="application/json,.json" onChange={e => onImport(e.target.files?.[0])}/></label></div><div className="settings-card"><div className="settings-icon"><span className="tiny-lock">⌑</span></div><h2>Install on Chrome</h2><p>Open this app from your home screen or desktop for an app-like experience.</p>{installPrompt ? <button className="button outline" onClick={async () => { await installPrompt.prompt(); }}>Install app</button> : <span className="muted-note">Use Chrome’s “Install app” option from the browser menu.</span>}</div><div className="settings-card data-summary"><div className="settings-icon"><Activity size={20}/></div><h2>Stored on this device</h2><p>{count} saved {count === 1 ? 'record' : 'records'} across your personal space.</p><button className="text-button danger-text" onClick={onClear}><Trash2 size={15}/> Delete all local data</button></div></div><div className="privacy-banner"><span className="privacy-dot"/><div><b>Private and device-local</b><p>There is no account or cloud sync in this prototype. Browser storage can be cleared with browser data, so keep an exported backup somewhere safe.</p></div></div></section>; }
+function Settings({ count, installPrompt, onExport, onImport, onClear }: any) { return <section><PageHeading eyebrow="YOUR DEVICE, YOUR CHOICE" title="Your data" description="Your information is stored in this browser on this device. You can save a backup whenever you like."/><div className="settings-grid"><div className="settings-card"><div className="settings-icon"><Download size={20}/></div><h2>Keep a backup</h2><p>Export Wardrobe and Expense Tracker records together as a private file.</p><button className="button primary" onClick={onExport}><ArrowDownToLine size={16}/> Export backup</button></div><div className="settings-card"><div className="settings-icon"><Upload size={20}/></div><h2>Restore a backup</h2><p>Import a backup for both modules. Other existing records are kept; matching IDs are updated.</p><label className="button outline file-button"><Upload size={16}/> Choose backup<input type="file" accept="application/json,.json" onChange={e => onImport(e.target.files?.[0])}/></label></div><div className="settings-card"><div className="settings-icon"><span className="tiny-lock">⌑</span></div><h2>Install on Chrome</h2><p>Open this app from your home screen or desktop for an app-like experience.</p>{installPrompt ? <button className="button outline" onClick={async () => { await installPrompt.prompt(); }}>Install app</button> : <span className="muted-note">Use Chrome’s “Install app” option from the browser menu.</span>}</div><div className="settings-card data-summary"><div className="settings-icon"><Activity size={20}/></div><h2>Stored on this device</h2><p>{count} saved {count === 1 ? 'record' : 'records'} across your personal space.</p><button className="text-button danger-text" onClick={onClear}><Trash2 size={15}/> Delete all local data</button></div></div><div className="privacy-banner"><span className="privacy-dot"/><div><b>Private and device-local</b><p>There is no account or cloud sync in this prototype. Browser storage can be cleared with browser data, so keep an exported backup somewhere safe.</p></div></div></section>; }
 function Empty({ icon, title, text, action }: any) { return <div className="empty-state"><div className="empty-icon">{icon}</div><h3>{title}</h3><p>{text}</p>{action}</div>; }
 
 function ModalFrame({ title, subtitle, children, onClose, wide = false }: any) { return <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}><div className={`modal ${wide ? 'wide' : ''}`}><div className="modal-head"><div><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div><button className="icon-button" onClick={onClose} aria-label="Close"><X size={19}/></button></div>{children}</div></div>; }

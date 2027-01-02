@@ -1,5 +1,16 @@
 # Personal Clothing Website — Plan
 
+## January 2027 product extension
+
+The overall product is **vvr personal app**. Clothing features become the **vvr Wardrobe** module; **vvr Expense Tracker** is a second module selected from the app home. Existing Wardrobe data and workflows must be preserved. Expense tracking is offline, manual, and login-free, with shared full-app backup controls. Cloud synchronization and bank/payment access are outside the current release. See the updated SRS and UI/UX documents for the Expense Tracker scope.
+
+## Expense Tracker browser-review milestones
+
+1. Inspect the current module and requirements; retain Wardrobe and personal IndexedDB records.
+2. Compact the header/date controls and summary, retain one-tap account filters, and keep optional fields collapsed.
+3. Add defined daily averages, same-elapsed-days month comparison, factual insights, payment-method filters, and date-grouped transactions.
+4. Verify isolated production PWA CRUD offline, compatible backups, failure recovery, monetary precision, combined filters, mobile sizes/focus/scrolling, and build/type checks. Document physical-device limitations. Keep all work on the feature branch without pushing, merging, or deploying.
+
 ## Goal
 
 Create a private personal website where I can learn about clothing, track my progress, and save clothing items I may want to buy.

@@ -1,5 +1,27 @@
 # Software Requirements Specification
 
+## January 2027 extension — personal app modules
+
+The current release has two modules: **vvr Wardrobe** (all existing clothing features) and **vvr Expense Tracker**. A simple module chooser is the app entry screen. This extension takes precedence over earlier statements about mandatory cloud sync: both modules remain login-free, device-local, and offline-first, with no bank/payment integration or cloud synchronization.
+
+Expense Tracker requirements:
+
+- Overview, Add Expense, and Transactions navigation with large mobile touch targets.
+- Month selector shown by default; compact calendar control reveals an inclusive custom range. All/Kotak/Savings stay visible as one-tap account filters; category-chart drill-down includes a return to Overview.
+- Total recorded spending, transaction count, largest expense, category amounts/percentages, daily spending trend, and recent expenses derived from the same filtered records.
+- Daily average = filtered recorded spending from the selected start through the earlier of the selected end or today, divided by all inclusive calendar days in that interval. Zero-spend days count. A past month uses the full month; the current month uses elapsed days including today. Future-dated days are excluded from this metric; a future-only range shows no average. Round only the displayed average to the nearest paise. The expandable calculation identifies its numerator and denominator.
+- Current-month comparison uses days 1–N in both the current and previous calendar month, scoped to the selected account. N is today's day number capped to the previous month's length, so a shorter previous month has an equally long comparison window. Future days are excluded. No comparison is shown for past months or custom ranges. Missing records in either matching window are identified explicitly rather than treated as proof of zero spending.
+- Factual insights identify the leading recorded category and highest recorded spending date in the selected period. Do not infer bank balances, budgets, or unrecorded activity.
+- Transactions support date, account, category, payment method, and text filters together. Payment method includes Not recorded for entries without one; it is independent of the account. Group results under local-calendar date headings with daily totals, newest first.
+- Positive INR amounts stored as safe integer paise; transaction date/time defaults to now and is editable.
+- Required paid-from account: Kotak — Spending account or Other account — Savings. Optional paid-for text. Default category: Uncategorized.
+- Optional paid-for, payment app (GPay, Kotak app, Other, Cash), paid-to, place, and notes are collapsed under More details on both creation and editing. Account and payment app are independent; remember the last successfully saved selections.
+- Categories: Food & Drinks, Groceries, Transport, Clothing, Shopping, Bills, Health, Entertainment, Travel, Other, Uncategorized.
+- Immediate local save with a short confirmation; edits and confirmed deletion; visible storage errors without clearing the form.
+- Expense and expense-preference record kinds coexist with existing Wardrobe records in IndexedDB without changing their IDs or structure.
+- Versioned JSON backups include both modules. Import merges validated records by ID, preserving unrelated existing records, including when restoring older Wardrobe-only backups. Explicit Delete all data remains a separate confirmed action.
+- No automatic demo records. Empty charts and lists have clear empty states. Local data must never be labelled Synced.
+
 ## 1. Project overview
 
 ### Working name

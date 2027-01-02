@@ -1,5 +1,20 @@
 # UI/UX Design Document
 
+## January 2027 extension — Expense Tracker / Soft Modern
+
+The root home screen offers **vvr Wardrobe** and **vvr Expense Tracker**. Existing clothing navigation remains inside Wardrobe, with a return-to-apps control.
+
+Expense Tracker uses a light lavender/grey background, violet controls, rounded white cards, colourful labelled charts, and compact mobile-first spacing. Primary body/form text is at least 14px; compact chart values and labels use readable 12px text. Interactive controls offer at least 44px touch targets. Its styling is scoped to avoid altering Wardrobe. No promotional slogans or implementation explanations appear on its dashboard.
+
+- Top: compact single Expense Tracker title, return-to-apps control, and backup button. Remove duplicate app branding on mobile. Local/offline status sits beside the page title.
+- Overview: month controls with a compact custom-range toggle; always-visible All/Kotak/Savings filters; prominent spending amount; transaction count, largest expense, and daily average with calendar-day count. A compact current-month comparison precedes the category chart. Keep the first chart visible sooner at 390×844 (verified start below 600px). Category donut has clickable labelled amount/percentage rows; trend retains expandable date/value alternatives; factual spending insights and recent expenses follow. Average calculation expands below the charts with the exact denominator; missing comparisons use explicit empty text. Singular/plural category labels are correct for zero, one, and many.
+- Bottom navigation: Overview / Add Expense / Transactions. Reserve bottom space including device safe-area padding so navigation never covers chart labels or list actions. No floating add button.
+- Add Expense: autofocus decimal numeric amount input; date/time; two full account buttons; category selector. More details starts collapsed, including when editing, and contains paid-for, payment app, paid-to, place, and notes. The page scrolls to Save above navigation even in a reduced-height viewport. Use Android viewport resizing when the keyboard opens. Save only confirms after IndexedDB commits.
+- Transactions: shared date/account filters, category and independent payment-method filters plus text search. Group the newest-first list under local-date headings with group totals. Include Back to overview for category drill-down. Details/edit/delete dialog retains focus handling and explicit deletion confirmation.
+- Empty data yields zero summaries and descriptive chart/list placeholders, never invented sample spending.
+
+Requested visual source: `docs/prototypes/expense-three-prototypes.html`, third theme (Soft Modern). At inspection, this file was absent; only `aeropostale-polo-reference.md` existed in that directory. Until the HTML is supplied, use the written approved direction above and document that exact visual matching remains unverified.
+
 ## 1. Product
 
 **vvr personal app** — a private, offline-first personal clothing companion.

@@ -12,6 +12,8 @@
     "renderer:install": "playwright install chromium --only-shell",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
+    "test": "node --test tests/*.test.ts",
+    "test:browser": "npm run build && node tests/expense-browser.mjs && node tests/expense-review-browser.mjs",
     "preview": "vite preview --host 0.0.0.0"
   },
   "dependencies": {
@@ -27,6 +29,7 @@
   "devDependencies": {
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
-    "@types/react-dom": "^19.3.0"
+    "@types/react-dom": "^19.3.0",
+    "fake-indexeddb": "^6.2.9"
   }
 }

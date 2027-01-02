@@ -1,7 +1,7 @@
 {
   "name": "vvr personal app",
-  "short_name": "vvr wardrobe",
-  "description": "A private, offline-first clothing companion.",
+  "short_name": "vvr personal",
+  "description": "Your private wardrobe and expense tracker.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#f6f5f0",
